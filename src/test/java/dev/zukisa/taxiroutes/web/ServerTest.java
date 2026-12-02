@@ -74,4 +74,27 @@ class ServerTest {
         assertTrue(r.body().contains("Cape Town Taxi Route Planner"));
         assertTrue(get("/api/network").body().contains("\"routes\""));
     }
+
+    @Test
+    void compareReturnsAllThreeOptions() throws Exception {
+        String body = get("/api/compare?from=bellville&to=mowbray").body();
+        assertTrue(body.contains("\"fastest\":{"));
+        assertTrue(body.contains("\"cheapest\":{"));
+        assertTrue(body.contains("\"fewest_taxis\":{"));
+        assertTrue(body.contains("\"totalMinutes\":66"));
+        assertTrue(body.contains("\"totalFare\":36"));
+        assertEquals(400, get("/api/compare?from=bellville").statusCode());
+        assertEquals(404, get("/api/compare?from=bellville&to=atlantis").statusCode());
+    }
+
+    @Test
+    void recentSearchesComeFromTheCacheMostRecentFirst() throws Exception {
+        assertEquals("[]", get("/api/recent").body());
+        get("/api/route?from=langa&to=wynberg");
+        get("/api/compare?from=bellville&to=mowbray");
+        String body = get("/api/recent").body();
+        assertTrue(body.indexOf("bellville") < body.indexOf("langa"), body);
+        assertEquals(1, body.split("\"mowbray\"").length - 1, "each pair is listed once");
+        assertTrue(get("/api/stats").body().contains("\"tripsPlanned\":4"));
+    }
 }

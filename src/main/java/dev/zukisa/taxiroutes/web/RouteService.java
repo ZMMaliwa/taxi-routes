@@ -21,6 +21,7 @@ public final class RouteService {
     private final RoutePlanner planner;
     private final Trie<Stop> stopIndex = new Trie<>();
     private final LruCache<String, Optional<RoutePlanner.Trip>> cache;
+    private final java.util.concurrent.atomic.AtomicLong tripsPlanned = new java.util.concurrent.atomic.AtomicLong();
 
     public RouteService(TransitGraph graph, int cacheSize) {
         this.graph = graph;
@@ -43,6 +44,7 @@ public final class RouteService {
     }
 
     public Map<String, Object> plan(String from, String to, RoutePlanner.Goal goal) {
+        tripsPlanned.incrementAndGet();
         String key = from + "|" + to + "|" + goal;
         Optional<RoutePlanner.Trip> trip = cache.get(key);
         boolean cached = trip != null;
@@ -82,6 +84,38 @@ public final class RouteService {
         return out;
     }
 
+    /** Plan the same trip for every goal, so the dashboard can compare the options side by side. */
+    public Map<String, Object> compare(String from, String to) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("from", stopJson(graph.stop(from)));
+        out.put("to", stopJson(graph.stop(to)));
+        Map<String, Object> options = new LinkedHashMap<>();
+        for (RoutePlanner.Goal goal : RoutePlanner.Goal.values()) {
+            options.put(goal.name().toLowerCase(), plan(from, to, goal));
+        }
+        out.put("options", options);
+        return out;
+    }
+
+    /**
+     * Recent searches, most recent first, read straight from the LRU cache's recency
+     * order (its doubly linked list). Each from/to pair appears once.
+     */
+    public List<Map<String, Object>> recent(int limit) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String key : cache.keysByRecency()) {
+            String[] parts = key.split("\\|");
+            if (parts.length != 3 || parts[0].equals(parts[1]) || !seen.add(parts[0] + "|" + parts[1])) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("from", stopJson(graph.stop(parts[0])));
+            m.put("to", stopJson(graph.stop(parts[1])));
+            out.add(m);
+            if (out.size() == limit) break;
+        }
+        return out;
+    }
+
     public Map<String, Object> network() {
         List<Map<String, Object>> routes = new ArrayList<>();
         for (Route r : graph.routes()) {
@@ -89,6 +123,7 @@ public final class RouteService {
             m.put("id", r.id());
             m.put("name", r.name());
             m.put("fare", r.fareRands());
+            m.put("minutes", r.minutes().stream().mapToInt(Integer::intValue).sum());
             m.put("stops", r.stops());
             routes.add(m);
         }
@@ -112,6 +147,7 @@ public final class RouteService {
         out.put("routes", graph.routes().size());
         out.put("edges", graph.edgeCount());
         out.put("trieKeys", stopIndex.keyCount());
+        out.put("tripsPlanned", tripsPlanned.get());
         out.put("cache", c);
         return out;
     }
