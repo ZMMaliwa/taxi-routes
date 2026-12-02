@@ -4,7 +4,7 @@ A minibus-taxi route planner in **Java 21** built on **hand-written data structu
 
 Plan a trip by **fastest time**, **cheapest fare** or **fewest taxis**, with autocomplete for stop names and a map of the route.
 
-**Live demo:** _coming soon_
+**Live demo:** https://taxi-routes.onrender.com (free hosting, so the first load after a quiet spell can take ~50 seconds)
 
 ![Planner showing Bellville to Mowbray](docs/screenshot.png)
 
