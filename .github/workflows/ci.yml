@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build and run the JUnit tests
+        run: mvn -B verify
+      - name: Smoke-test the jar
+        run: |
+          PORT=8080 java -jar target/taxi-routes.jar &
+          for i in $(seq 1 20); do curl -sf localhost:8080/api/health && break; sleep 1; done
+          curl -sf "localhost:8080/api/route?from=bellville&to=mowbray&goal=cheapest" | grep -q '"totalFare":36'
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Docker image
+        run: docker build -t taxi-routes .

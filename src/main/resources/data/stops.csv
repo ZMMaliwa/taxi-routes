@@ -1,0 +1,27 @@
+# id,name,area,lat,lon  (approximate coordinates, used only to draw the map)
+cbd,Cape Town CBD (Station Deck),City Bowl,-33.9227,18.4250
+woodstock,Woodstock,Southern Suburbs,-33.9280,18.4470
+saltriver,Salt River,Southern Suburbs,-33.9310,18.4640
+mowbray,Mowbray,Southern Suburbs,-33.9460,18.4740
+rondebosch,Rondebosch,Southern Suburbs,-33.9620,18.4740
+claremont,Claremont,Southern Suburbs,-33.9810,18.4650
+wynberg,Wynberg,Southern Suburbs,-34.0030,18.4690
+retreat,Retreat,Southern Suburbs,-34.0560,18.4770
+muizenberg,Muizenberg,False Bay,-34.1080,18.4690
+athlone,Athlone,Cape Flats,-33.9640,18.5070
+langa,Langa,Cape Flats,-33.9440,18.5270
+gugulethu,Gugulethu,Cape Flats,-33.9790,18.5660
+nyanga,Nyanga,Cape Flats,-33.9890,18.5800
+philippi,Philippi,Cape Flats,-34.0090,18.5650
+mitchellsplain,Mitchells Plain Town Centre,Cape Flats,-34.0480,18.6170
+khayelitsha,Khayelitsha (Site C),Cape Flats,-34.0390,18.6610
+delft,Delft,Northern Areas,-33.9690,18.6400
+bellville,Bellville,Northern Suburbs,-33.9030,18.6290
+parow,Parow,Northern Suburbs,-33.9000,18.5870
+goodwood,Goodwood,Northern Suburbs,-33.9110,18.5490
+epping,Epping,Northern Suburbs,-33.9300,18.5420
+kuilsriver,Kuils River,Northern Suburbs,-33.9280,18.6810
+milnerton,Milnerton,Blaauwberg,-33.8710,18.4970
+tableview,Table View,Blaauwberg,-33.8240,18.4900
+seapoint,Sea Point,Atlantic Seaboard,-33.9180,18.3870
+houtbay,Hout Bay,Atlantic Seaboard,-34.0420,18.3590
