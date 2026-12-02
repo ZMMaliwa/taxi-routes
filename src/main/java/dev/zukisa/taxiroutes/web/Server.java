@@ -36,6 +36,8 @@ public final class Server {
         http.createContext("/api/stops", this::stops);
         http.createContext("/api/network", ex -> json(ex, 200, service.network()));
         http.createContext("/api/route", this::route);
+        http.createContext("/api/compare", this::compare);
+        http.createContext("/api/recent", ex -> json(ex, 200, service.recent(parseLimit(query(ex).get("limit")))));
         http.createContext("/api/stats", ex -> json(ex, 200, service.stats()));
         http.createContext("/", this::staticPage);
     }
@@ -73,6 +75,18 @@ public final class Server {
             json(ex, 200, service.plan(from, to, RoutePlanner.Goal.parse(q.get("goal"))));
         } catch (IllegalArgumentException e) {
             json(ex, 400, Map.of("error", e.getMessage()));
+        }
+    }
+
+    private void compare(HttpExchange ex) throws IOException {
+        Map<String, String> q = query(ex);
+        String from = q.get("from"), to = q.get("to");
+        if (from == null || to == null) {
+            json(ex, 400, Map.of("error", "Pass both 'from' and 'to' stop ids."));
+        } else if (!service.hasStop(from) || !service.hasStop(to)) {
+            json(ex, 404, Map.of("error", "Unknown stop id."));
+        } else {
+            json(ex, 200, service.compare(from, to));
         }
     }
 

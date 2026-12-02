@@ -2,11 +2,17 @@
 
 A minibus-taxi route planner in **Java 21** built on **hand-written data structures**: a hash table, an LRU cache (hash table + doubly linked list), an indexed binary min-heap, a weighted graph and a trie. There are **no third-party runtime libraries**; even the web server is the JDK's built-in `com.sun.net.httpserver`.
 
-Plan a trip by **fastest time**, **cheapest fare** or **fewest taxis**, with autocomplete for stop names and a map of the route.
+Trips are planned in a **dashboard**:
+- **Summary cards:** stops, routes, connections, trips planned and cache hit rate
+- **Plan a trip:** autocomplete for stop names, with the **fastest**, **cheapest** and **fewest-taxis** options compared side by side
+- **Network map** with the selected trip drawn ride by ride, plus **step-by-step trip details**
+- **Recent searches**, read from the LRU cache's recency order and clickable to re-plan
+- **Routes table:** click a route to highlight it on the map
+- **Live data-structures panel**
 
 **Live demo:** https://taxi-routes.onrender.com (free hosting, so the first load after a quiet spell can take ~50 seconds)
 
-![Planner showing Bellville to Mowbray](docs/screenshot.png)
+![Dashboard comparing the three options for Bellville to Mowbray](docs/screenshot.png)
 
 > The network is **sample data** (26 stops, 16 routes) for demonstration. Stops are real places, but travel times and fares are illustrative, not official.
 
@@ -50,17 +56,19 @@ Plan a trip by **fastest time**, **cheapest fare** or **fewest taxis**, with aut
 |---|---|---|
 | `GET` | `/api/stops?q=khay&limit=8` | Autocomplete (trie) |
 | `GET` | `/api/route?from=bellville&to=mowbray&goal=cheapest` | Plan a trip (`fastest`, `cheapest` or `fewest`); repeated questions come from the LRU cache |
-| `GET` | `/api/network` | All stops and routes (for the map) |
-| `GET` | `/api/stats` | Graph size, trie keys, cache hits, misses and evictions |
+| `GET` | `/api/compare?from=bellville&to=mowbray` | All three options at once, for the dashboard comparison |
+| `GET` | `/api/recent?limit=6` | Recent searches, most recent first (from the LRU cache's linked list) |
+| `GET` | `/api/network` | All stops and routes, with each route's end-to-end time (for the map and routes table) |
+| `GET` | `/api/stats` | Graph size, trie keys, trips planned, cache hits, misses and evictions |
 | `GET` | `/api/health` | Health check |
 
 ## Tests
 
-41 JUnit 5 tests cover:
+43 JUnit 5 tests cover:
 - **Data structures:** collisions, resizing, eviction order, heap order against a sort of 2,000 random numbers, decrease-key, prefix search
 - **The planner:** goal trade-offs on a hand-made network, fares charged per taxi, disconnected stops, and every pair of the 26 stops × 3 goals checked for consistent rides
 - **The JSON writer** (escaping)
-- **The HTTP API:** a real server on a random port, cache hits and error codes
+- **The HTTP API:** a real server on a random port, cache hits, the comparison and recent-searches endpoints, and error codes
 
 ```bash
 mvn verify
@@ -89,7 +97,7 @@ src/main/java/dev/zukisa/taxiroutes/
 ├── web/         Server (JDK HttpServer), RouteService, Json
 └── App.java
 src/main/resources/data/   stops.csv, routes.csv
-src/main/resources/static/ index.html (vanilla JS + SVG map)
+src/main/resources/static/ index.html (dashboard: vanilla JS + SVG map)
 ```
 
 ## Deploy (Render)
