@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cape Town Taxi Route Planner</title>
+<meta name="description" content="Minibus-taxi route planner built on hand-written data structures in Java: hash table, LRU cache, binary heap, graph and trie." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚐</text></svg>" />
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --text:#1b1c1e; --muted:#676b72; --border:#e4e2dd; --accent:#c2410c; --accent-soft:#fdeee5; --ok:#166534; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); background:var(--bg); }
+  * { box-sizing:border-box; }
+  body { margin:0; }
+  main { max-width:1120px; margin:0 auto; padding:32px 20px 56px; }
+  h1 { margin:0 0 6px; font-size:1.8rem; }
+  h2 { font-size:1.05rem; margin:0 0 10px; }
+  .muted { color:var(--muted); } .small { font-size:.85rem; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  .layout { display:grid; grid-template-columns: 380px 1fr; gap:16px; margin-top:18px; align-items:start; }
+  label { display:block; font-weight:600; margin-bottom:12px; position:relative; }
+  input { width:100%; font:inherit; padding:9px 11px; border:1px solid var(--border); border-radius:8px; margin-top:4px; }
+  input:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  .suggest { position:absolute; left:0; right:0; top:100%; z-index:5; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08); margin:2px 0 0; padding:4px; list-style:none; display:none; }
+  .suggest li { padding:6px 8px; border-radius:6px; cursor:pointer; font-weight:400; }
+  .suggest li[aria-selected=true], .suggest li:hover { background:var(--accent-soft); }
+  .suggest .area { color:var(--muted); font-size:.82rem; }
+  .goals { display:flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:12px; }
+  .goals button { flex:1; border:0; background:#fff; padding:8px; font:inherit; cursor:pointer; }
+  .goals button[aria-pressed=true] { background:var(--accent); color:#fff; font-weight:600; }
+  .swap { border:1px solid var(--border); background:#fff; border-radius:8px; padding:6px 10px; cursor:pointer; font:inherit; }
+  .totals { display:flex; gap:10px; margin:14px 0 6px; }
+  .total { flex:1; background:var(--accent-soft); border-radius:10px; padding:10px; text-align:center; }
+  .total b { display:block; font-size:1.35rem; color:var(--accent); }
+  .ride { border-left:4px solid var(--c, var(--accent)); padding:6px 0 6px 12px; margin:12px 0; }
+  .ride .name { font-weight:650; }
+  .ride ol { margin:4px 0 0; padding-left:20px; color:var(--muted); font-size:.9rem; }
+  .wait { font-size:.82rem; color:var(--muted); padding-left:16px; }
+  .error { color:#b42318; }
+  svg { width:100%; height:auto; display:block; background:#fbfaf8; border-radius:10px; }
+  .ds { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:12px; }
+  .ds div { border:1px solid var(--border); border-radius:10px; padding:10px; }
+  .ds b { display:block; font-size:1.2rem; }
+  .ds span { font-size:.8rem; color:var(--muted); }
+  .note { font-size:.8rem; color:var(--muted); margin-top:10px; }
+  footer { text-align:center; margin-top:28px; }
+  @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Cape Town Taxi Route Planner</h1>
+    <p class="muted">Plan a minibus-taxi trip by fastest time, cheapest fare or fewest taxis. Every data structure behind it (hash table, LRU cache, binary heap, graph and trie) is written by hand in Java.</p>
+  </header>
+
+  <div class="layout">
+    <section class="card">
+      <label>From
+        <input id="from" autocomplete="off" placeholder="e.g. Bellville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list" />
+        <ul class="suggest" id="from-list" role="listbox"></ul>
+      </label>
+      <label>To
+        <input id="to" autocomplete="off" placeholder="e.g. Mowbray" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list" />
+        <ul class="suggest" id="to-list" role="listbox"></ul>
+      </label>
+      <div class="goals" role="group" aria-label="Optimise for">
+        <button data-goal="fastest" aria-pressed="true">Fastest</button>
+        <button data-goal="cheapest" aria-pressed="false">Cheapest</button>
+        <button data-goal="fewest" aria-pressed="false">Fewest taxis</button>
+      </div>
+      <button class="swap" id="swap" title="Swap from and to">⇅ Swap</button>
+      <div id="result" aria-live="polite"><p class="muted small" style="margin-top:14px">Choose where you're starting and where you're going.</p></div>
+      <p class="note">Sample network for demonstration: stops, travel times and fares are illustrative, not official. Each time you board a taxi, an average wait of 8 minutes is added.</p>
+    </section>
+
+    <section class="card">
+      <h2>Network map</h2>
+      <svg id="map" viewBox="0 0 720 560" role="img" aria-label="Map of taxi routes"></svg>
+      <h2 style="margin-top:16px">Data structures at work</h2>
+      <div class="ds" id="ds"></div>
+    </section>
+  </div>
+
+  <footer class="muted small">Built by Zukisa Maliwa with Java 21 and no third-party libraries. <a href="https://github.com/ZMMaliwa/taxi-routes">Source on GitHub</a></footer>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+// Hand-placed label offsets [dx, dy, anchor] where stops sit close together.
+const LABEL = { cbd: [4, -10, "middle"], woodstock: [6, -7, "start"], saltriver: [8, 12, "start"], rondebosch: [-8, 4, "end"],
+  mowbray: [-8, 4, "end"], goodwood: [8, -6, "start"], athlone: [8, 12, "start"], seapoint: [-8, 4, "end"] };
+const COLORS = ["#c2410c","#1d4ed8","#15803d","#7c3aed","#be185d","#0f766e","#a16207","#4338ca","#b91c1c","#0369a1","#4d7c0f","#9333ea","#c026d3","#0e7490","#65a30d","#ea580c"];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let network = null, goal = "fastest";
+const chosen = { from: null, to: null };
+
+async function getJson(url) {
+  const r = await fetch(url);
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error || "Request failed");
+  return body;
+}
+
+// ---------- autocomplete (served by the trie) ----------
+function setupAutocomplete(key) {
+  const input = $("#" + key), list = $("#" + key + "-list");
+  let items = [], active = -1, timer;
+  const close = () => { list.style.display = "none"; input.setAttribute("aria-expanded", "false"); active = -1; };
+  const render = () => {
+    list.innerHTML = items.map((s, i) =>
+      `<li role="option" id="${key}-opt-${i}" aria-selected="${i === active}" data-i="${i}">${esc(s.name)} <span class="area">${esc(s.area)}</span></li>`).join("");
+    list.style.display = items.length ? "block" : "none";
+    input.setAttribute("aria-expanded", String(items.length > 0));
+    if (active >= 0) input.setAttribute("aria-activedescendant", `${key}-opt-${active}`);
+  };
+  const pick = (s) => { chosen[key] = s.id; input.value = s.name; close(); plan(); };
+  input.addEventListener("input", () => {
+    chosen[key] = null;
+    clearTimeout(timer);
+    timer = setTimeout(async () => { items = await getJson("/api/stops?limit=8&q=" + encodeURIComponent(input.value)); active = -1; render(); }, 120);
+  });
+  input.addEventListener("focus", () => input.dispatchEvent(new Event("input")));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { active = Math.min(items.length - 1, active + 1); render(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { active = Math.max(0, active - 1); render(); e.preventDefault(); }
+    else if (e.key === "Enter" && items.length) { pick(items[Math.max(0, active)]); e.preventDefault(); }
+    else if (e.key === "Escape") close();
+  });
+  list.addEventListener("mousedown", (e) => { const li = e.target.closest("li"); if (li) pick(items[+li.dataset.i]); });
+  input.addEventListener("blur", () => setTimeout(close, 120));
+}
+
+// ---------- map ----------
+function project(stops) {
+  const lats = stops.map((s) => s.lat), lons = stops.map((s) => s.lon);
+  const [minLat, maxLat, minLon, maxLon] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
+  const pad = 40, w = 720 - 2 * pad, h = 560 - 2 * pad;
+  const scale = Math.min(w / (maxLon - minLon), h / (maxLat - minLat));
+  return (s) => [pad + (s.lon - minLon) * scale, pad + (maxLat - s.lat) * scale];
+}
+
+function drawMap(trip) {
+  const svg = $("#map"), xy = project(network.stops);
+  const byId = Object.fromEntries(network.stops.map((s) => [s.id, s]));
+  const onTrip = new Set(), tripLines = [];
+  if (trip && trip.found) {
+    trip.rides.forEach((r, i) => {
+      r.stops.forEach((s) => onTrip.add(s.id));
+      tripLines.push(`<polyline points="${r.stops.map((s) => xy(byId[s.id]).join(",")).join(" ")}" fill="none" stroke="${COLORS[i % COLORS.length]}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`);
+    });
+  }
+  const routes = network.routes.map((r) =>
+    `<polyline points="${r.stops.map((id) => xy(byId[id]).join(",")).join(" ")}" fill="none" stroke="#cfcac2" stroke-width="2"><title>${esc(r.name)} · R${r.fare}</title></polyline>`).join("");
+  const stops = network.stops.map((s) => {
+    const [x, y] = xy(s), hot = onTrip.has(s.id), [dx, dy, anchor] = LABEL[s.id] || [8, 4, "start"];
+    return `<g><circle cx="${x}" cy="${y}" r="${hot ? 6 : 4}" fill="${hot ? "#1b1c1e" : "#fff"}" stroke="#1b1c1e" stroke-width="1.5"><title>${esc(s.name)}</title></circle>
+      <text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" font-size="11" fill="${hot ? "#1b1c1e" : "#8a8e95"}" font-weight="${hot ? 650 : 400}">${esc(s.name.replace(/ \(.*\)/, ""))}</text></g>`;
+  }).join("");
+  svg.innerHTML = routes + tripLines.join("") + stops;
+}
+
+// ---------- planning ----------
+async function plan() {
+  if (!chosen.from || !chosen.to) return;
+  const out = $("#result");
+  try {
+    const t = await getJson(`/api/route?from=${chosen.from}&to=${chosen.to}&goal=${goal}`);
+    if (!t.found) { out.innerHTML = `<p class="error">These stops aren't connected.</p>`; drawMap(null); return; }
+    if (!t.rides.length) { out.innerHTML = `<p class="muted">You're already there.</p>`; drawMap(null); return; }
+    out.innerHTML = `
+      <div class="totals">
+        <div class="total"><b>${t.totalMinutes} min</b><span class="small">incl. ${t.waitMinutes} min waiting</span></div>
+        <div class="total"><b>R${t.totalFare}</b><span class="small">total fare</span></div>
+        <div class="total"><b>${t.taxis}</b><span class="small">taxi${t.taxis > 1 ? "s" : ""}</span></div>
+      </div>
+      ${t.rides.map((r, i) => `
+        <div class="wait">⏱ Wait about 8 min at ${esc(r.stops[0].name)}</div>
+        <div class="ride" style="--c:${COLORS[i % COLORS.length]}">
+          <div class="name">${esc(r.routeName)} · R${r.fare} · ${r.minutes} min</div>
+          <ol>${r.stops.map((s) => `<li>${esc(s.name)}</li>`).join("")}</ol>
+        </div>`).join("")}
+      <p class="muted small">Dijkstra explored ${t.statesExplored} (stop, taxi) states${t.cached ? " · answered from the LRU cache" : ""}.</p>`;
+    drawMap(t);
+    loadStats();
+  } catch (e) {
+    out.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  }
+}
+
+async function loadStats() {
+  const s = await getJson("/api/stats");
+  $("#ds").innerHTML = [
+    [s.stops + " stops · " + s.edges + " edges", "Graph (adjacency lists)"],
+    [s.trieKeys + " keys", "Trie for autocomplete"],
+    [s.cache.hits + " hits / " + s.cache.misses + " misses", `LRU cache (${s.cache.size}/${s.cache.capacity})`],
+    [s.routes + " routes", "Indexed binary heap drives Dijkstra"],
+  ].map(([b, span]) => `<div><b>${b}</b><span>${span}</span></div>`).join("");
+}
+
+document.querySelectorAll(".goals button").forEach((b) => b.addEventListener("click", () => {
+  goal = b.dataset.goal;
+  document.querySelectorAll(".goals button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  plan();
+}));
+$("#swap").addEventListener("click", () => {
+  [chosen.from, chosen.to] = [chosen.to, chosen.from];
+  [$("#from").value, $("#to").value] = [$("#to").value, $("#from").value];
+  plan();
+});
+
+(async () => {
+  setupAutocomplete("from");
+  setupAutocomplete("to");
+  network = await getJson("/api/network");
+  drawMap(null);
+  loadStats();
+  // Start with an example where the three goals give different answers.
+  const byId = Object.fromEntries(network.stops.map((s) => [s.id, s]));
+  chosen.from = "bellville"; chosen.to = "mowbray";
+  $("#from").value = byId.bellville.name; $("#to").value = byId.mowbray.name;
+  plan();
+})();
+</script>
+</body>
+</html>

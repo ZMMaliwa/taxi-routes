@@ -1,0 +1,17 @@
+# id,name,fare_rands,stop:minutes_from_previous|...   (sample data: illustrative times and fares, not official)
+r01,CBD – Bellville,20,cbd:0|saltriver:8|goodwood:14|parow:8|bellville:10
+r02,CBD – Khayelitsha (N2),25,cbd:0|langa:15|nyanga:12|khayelitsha:15
+r03,CBD – Mitchells Plain,24,cbd:0|athlone:18|philippi:15|mitchellsplain:12
+r04,Wynberg – Khayelitsha,18,wynberg:0|philippi:18|khayelitsha:15
+r05,CBD – Wynberg (Main Road),16,cbd:0|woodstock:6|mowbray:8|rondebosch:6|claremont:6|wynberg:8
+r06,Wynberg – Muizenberg,14,wynberg:0|retreat:10|muizenberg:10
+r07,Bellville – Khayelitsha,20,bellville:0|delft:15|khayelitsha:15
+r08,Mitchells Plain – Bellville,22,mitchellsplain:0|delft:18|bellville:15
+r09,Claremont – Nyanga,15,claremont:0|athlone:10|gugulethu:10|nyanga:6
+r10,CBD – Sea Point,12,cbd:0|seapoint:12
+r11,CBD – Hout Bay,20,cbd:0|seapoint:12|houtbay:25
+r12,CBD – Table View,18,cbd:0|milnerton:15|tableview:12
+r13,Bellville – Kuils River,13,bellville:0|kuilsriver:12
+r14,Mowbray – Gugulethu,14,mowbray:0|langa:10|gugulethu:10
+r15,Parow – Langa,15,parow:0|epping:10|langa:12
+r16,Mitchells Plain – Retreat,16,mitchellsplain:0|retreat:20
