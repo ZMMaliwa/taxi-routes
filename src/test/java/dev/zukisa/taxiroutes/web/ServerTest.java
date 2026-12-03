@@ -97,4 +97,16 @@ class ServerTest {
         assertEquals(1, body.split("\"mowbray\"").length - 1, "each pair is listed once");
         assertTrue(get("/api/stats").body().contains("\"tripsPlanned\":4"));
     }
+
+    @Test
+    void servesThePageAndStylesheetButNothingElseFromStatic() throws Exception {
+        HttpResponse<String> page = get("/");
+        assertEquals(200, page.statusCode());
+        assertTrue(page.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
+        HttpResponse<String> css = get("/premium.css");
+        assertEquals(200, css.statusCode());
+        assertTrue(css.headers().firstValue("Content-Type").orElse("").startsWith("text/css"));
+        assertEquals(404, get("/data/stops.csv").statusCode());
+        assertEquals(404, get("/static/index.html").statusCode());
+    }
 }

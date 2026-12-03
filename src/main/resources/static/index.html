@@ -1,215 +1,247 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-ZA">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Cape Town Taxi Route Planner · Dashboard</title>
-<meta name="description" content="Minibus-taxi trip planning dashboard built on hand-written data structures in Java: hash table, LRU cache, binary heap, graph and trie." />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚐</text></svg>" />
+<title>Cape Town Taxi Route Planner</title>
+<meta name="description" content="Plan minibus-taxi trips across Cape Town: compare the fastest, cheapest and fewest-taxis routes. Built on hand-written Java data structures." />
+<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0d0f13" media="(prefers-color-scheme: dark)" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23f5b400'/><path d='M8 20V13a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v7M8 16h16' fill='none' stroke='%231c1400' stroke-width='2.4' stroke-linecap='round'/><circle cx='11.5' cy='21.5' r='2' fill='%231c1400'/><circle cx='20.5' cy='21.5' r='2' fill='%231c1400'/></svg>" />
+<script>try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.min.css" />
+<link rel="stylesheet" href="/premium.css" />
 <style>
-  :root {
-    --bg:#f4f3ef; --card:#fff; --text:#1b1c1e; --muted:#6a6e75; --border:#e3e0d9;
-    --accent:#c2410c; --accent-soft:#fdeee5; --ink:#22252a; --ok:#166534; --ok-soft:#e3f4e8;
-    font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); background:var(--bg);
+  /* Taxi planner: app-specific styles on top of premium.css. Taxi yellow with dark text. */
+  :root { --accent-h: 44; --accent-s: 100%; --accent: hsl(44 100% 48%); --accent-strong: hsl(42 100% 44%); --accent-soft: hsl(46 100% 93%); --accent-ink: hsl(36 90% 28%); --on-accent: #1c1400;
+          --map-bg: #fbfaf7; --map-line: #d9d5cc; --map-stop: #fff; --map-ink: #1b1c1e; --map-label: #8a8e95; }
+  :root[data-theme="dark"] { --accent: hsl(44 100% 55%); --accent-strong: hsl(44 100% 62%); --accent-soft: hsl(42 50% 15%); --accent-ink: hsl(46 100% 72%); --on-accent: #1c1400;
+          --map-bg: #12151a; --map-line: #2c323c; --map-stop: #15181e; --map-ink: #e9ebef; --map-label: #7d8490; }
+
+  .search { padding: 18px; display: grid; gap: 14px; }
+  .search-row { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 10px; align-items: end; }
+  .combo { position: relative; }
+  .combo .input { height: 48px; padding-left: 40px; font-size: 15px; }
+  .combo .pin { position: absolute; left: 15px; top: 45px; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--text); background: var(--surface); }
+  .combo .pin.to { border-radius: 3px; background: var(--accent); border-color: var(--accent-strong); }
+  .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); margin: 0; padding: 6px; list-style: none; display: none; max-height: 320px; overflow: auto; }
+  .suggest li { padding: 9px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+  .suggest li[aria-selected=true], .suggest li:hover { background: var(--accent-soft); }
+  .suggest .area { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+  .swap-btn { margin-bottom: 4px; transition: transform .25s; }
+  .swap-btn:hover { transform: rotate(180deg); }
+  @media (max-width: 760px) {
+    .search-row { grid-template-columns: 1fr auto; }
+    .search-row .combo:nth-of-type(1) { grid-column: 1; }
+    .search-row .swap-btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
+    .search-row .combo.to-combo { grid-column: 1; }
+    .search-row .plan-btn { grid-column: 1 / -1; }
   }
-  * { box-sizing:border-box; }
-  body { margin:0; }
-  button { font:inherit; cursor:pointer; }
-  .muted { color:var(--muted); } .small { font-size:.82rem; }
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .quick button { appearance: none; cursor: pointer; font: 500 13px/1 var(--font); color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 8px 12px; }
+  .quick button:hover { border-color: var(--accent); background: var(--accent-soft); }
 
-  /* ---- top bar ---- */
-  .topbar { background:var(--ink); color:#fff; padding:12px 24px; display:flex; align-items:center; gap:14px; }
-  .topbar h1 { font-size:1.1rem; margin:0; font-weight:650; }
-  .topbar .tag { font-size:.75rem; background:rgba(255,255,255,.12); padding:2px 9px; border-radius:999px; }
-  .topbar .spacer { flex:1; }
-  .live { font-size:.8rem; display:flex; align-items:center; gap:6px; color:#c9cdd3; }
-  .dot { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.25); }
-  .topbar a { color:#c9cdd3; font-size:.85rem; }
+  .dash { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 1080px) { .dash { grid-template-columns: 1fr; } }
 
-  main { max-width:1360px; margin:0 auto; padding:20px 24px 40px; }
+  .options { display: grid; gap: 10px; padding: 14px; }
+  .option { appearance: none; width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; transition: border-color .15s, background .15s, box-shadow .15s; }
+  .option:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .option[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .option .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); grid-row: span 2; }
+  .option[aria-pressed=true] .ico { background: var(--accent); color: var(--on-accent); }
+  .option .ico svg { width: 18px; height: 18px; }
+  .option .name { font-weight: 650; }
+  .option .figures { grid-column: 2 / -1; display: flex; gap: 14px; font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--muted); }
+  .option .figures b { color: var(--text); font-weight: 650; }
 
-  /* ---- KPI cards ---- */
-  .kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; }
-  .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
-  .kpi .label { font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; }
-  .kpi .value { font-size:1.6rem; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums; }
-  .kpi .sub { font-size:.78rem; color:var(--muted); }
+  .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .total { background: var(--surface-2); border-radius: 12px; padding: 12px; text-align: center; }
+  .total b { display: block; font-size: 22px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .total span { font-size: 12px; color: var(--muted); }
 
-  /* ---- layout ---- */
-  .grid { display:grid; grid-template-columns:370px 1fr; gap:16px; margin-top:16px; align-items:start; }
-  .col { display:grid; gap:16px; min-width:0; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; min-width:0; }
-  .card h2 { font-size:.95rem; margin:0 0 12px; display:flex; align-items:center; gap:8px; }
-  .card h2 .hint { font-weight:400; font-size:.78rem; color:var(--muted); margin-left:auto; text-align:right; }
-  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { position: relative; padding: 0 0 16px 28px; }
+  .timeline li::before { content: ""; position: absolute; left: 8px; top: 16px; bottom: -2px; width: 3px; border-radius: 2px; background: var(--c, var(--border)); }
+  .timeline li:last-child::before { display: none; }
+  .timeline li::after { content: ""; position: absolute; left: 3px; top: 4px; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); border: 3px solid var(--c, var(--faint)); }
+  .timeline li.end::after { background: var(--accent); border-color: var(--accent-strong); border-radius: 4px; }
+  .timeline .wait { color: var(--faint); font-size: 13px; }
+  .timeline .ride b { display: block; font-weight: 650; }
+  .timeline .via { font-size: 12.5px; color: var(--faint); margin-top: 2px; }
 
-  /* ---- planner form ---- */
-  label { display:block; font-weight:600; font-size:.85rem; margin-bottom:10px; position:relative; }
-  input { width:100%; font:inherit; padding:9px 11px; border:1px solid var(--border); border-radius:8px; margin-top:4px; background:#fff; }
-  input:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
-  .suggest { position:absolute; left:0; right:0; top:100%; z-index:5; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.1); margin:2px 0 0; padding:4px; list-style:none; display:none; }
-  .suggest li { padding:6px 8px; border-radius:6px; cursor:pointer; font-weight:400; }
-  .suggest li[aria-selected=true], .suggest li:hover { background:var(--accent-soft); }
-  .suggest .area { color:var(--muted); font-size:.8rem; }
-  .actions { display:flex; gap:8px; }
-  .primary { flex:1; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 14px; font-weight:650; }
-  .primary:disabled { opacity:.5; cursor:default; }
-  .secondary { background:#fff; border:1px solid var(--border); border-radius:8px; padding:8px 12px; }
-  .secondary:hover { border-color:var(--accent); color:var(--accent); }
-  .error { color:#b42318; font-size:.88rem; margin:8px 0 0; }
+  .map-wrap { padding: 10px; }
+  #map { width: 100%; height: auto; display: block; background: var(--map-bg); border-radius: 12px; }
+  #map .line { fill: none; stroke: var(--map-line); stroke-width: 2; }
+  #map .line.sel { stroke: var(--map-ink); stroke-width: 4; }
+  #map .ride { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+  #map .stop { fill: var(--map-stop); stroke: var(--map-ink); stroke-width: 1.5; }
+  #map .stop.on { fill: var(--map-ink); }
+  #map .stop.end { fill: var(--accent); stroke: var(--map-ink); }
+  #map text { fill: var(--map-label); font: 400 11px var(--font); }
+  #map text.on { fill: var(--map-ink); font-weight: 650; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 4px 14px 14px; font-size: 12.5px; color: var(--muted); min-height: 1.4em; }
+  .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 
-  /* ---- comparison ---- */
-  .options { display:grid; gap:8px; }
-  .option { width:100%; text-align:left; background:#fff; border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:grid; grid-template-columns:1fr auto; gap:2px 10px; }
-  .option:hover { border-color:#d9b9a6; }
-  .option[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent); }
-  .option .name { font-weight:650; }
-  .option .figures { grid-column:1 / -1; display:flex; gap:14px; font-variant-numeric:tabular-nums; font-size:.9rem; }
-  .option .figures b { font-weight:650; }
-  .badge { font-size:.7rem; font-weight:650; padding:2px 8px; border-radius:999px; background:var(--ok-soft); color:var(--ok); align-self:start; white-space:nowrap; }
-  .badge.same { background:#f0eee9; color:var(--muted); }
-  .placeholder { color:var(--muted); font-size:.88rem; }
+  .ds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; }
+  .ds div { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--surface-2); }
+  .ds code { font: 600 11.5px var(--mono); color: var(--accent-ink); background: var(--accent-soft); padding: 2px 6px; border-radius: 5px; }
+  .ds b { display: block; font-size: 19px; font-weight: 700; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .ds span { font-size: 12px; color: var(--muted); }
 
-  /* ---- map ---- */
-  svg { width:100%; height:auto; display:block; background:#fbfaf7; border-radius:10px; }
-  .legend { display:flex; gap:14px; flex-wrap:wrap; margin-top:8px; font-size:.78rem; color:var(--muted); min-height:1.2em; }
-  .legend i { display:inline-block; width:18px; height:4px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .recent { list-style: none; margin: 0; padding: 6px; }
+  .recent button { appearance: none; width: 100%; text-align: left; cursor: pointer; font: 500 14px var(--font); color: var(--text); background: none; border: 0; border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 8px; }
+  .recent button:hover { background: var(--surface-2); }
+  .recent svg { width: 15px; height: 15px; color: var(--faint); flex: none; }
 
-  /* ---- trip details ---- */
-  .totals { display:flex; gap:8px; margin-bottom:12px; }
-  .total { flex:1; background:var(--accent-soft); border-radius:10px; padding:8px; text-align:center; }
-  .total b { display:block; font-size:1.15rem; color:var(--accent); font-variant-numeric:tabular-nums; }
-  .total span { font-size:.75rem; color:var(--muted); }
-  .steps { list-style:none; margin:0; padding:0; }
-  .steps li { position:relative; padding:0 0 12px 22px; }
-  .steps li::before { content:""; position:absolute; left:6px; top:12px; bottom:-2px; width:2px; background:var(--c, var(--border)); }
-  .steps li:last-child::before { display:none; }
-  .steps li::after { content:""; position:absolute; left:2px; top:5px; width:10px; height:10px; border-radius:50%; background:#fff; border:2px solid var(--c, var(--muted)); }
-  .steps .wait { color:var(--muted); font-size:.82rem; }
-  .steps .ride b { display:block; }
-  .steps .via { font-size:.8rem; color:var(--muted); }
-
-  /* ---- lists and tables ---- */
-  .recent { list-style:none; margin:0; padding:0; }
-  .recent button { width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--border); padding:8px 2px; }
-  .recent button:hover { color:var(--accent); }
-  .recent li:last-child button { border-bottom:0; }
-  table { width:100%; border-collapse:collapse; font-size:.88rem; }
-  th { text-align:left; font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); position:sticky; top:0; background:#fff; }
-  td { padding:7px 8px; border-bottom:1px solid var(--border); }
-  tbody tr { cursor:pointer; }
-  tbody tr:hover, tbody tr.selected { background:var(--accent-soft); }
-  tbody tr:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .num { text-align:right; font-variant-numeric:tabular-nums; }
-  .table-scroll { max-height:330px; overflow:auto; }
-  .ds { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .ds div { border:1px solid var(--border); border-radius:10px; padding:10px; }
-  .ds b { display:block; font-size:1.05rem; font-variant-numeric:tabular-nums; }
-  .ds span { font-size:.78rem; color:var(--muted); }
-  .ds code { font-size:.78rem; color:var(--accent); font-weight:600; }
-  .note { font-size:.78rem; color:var(--muted); margin:10px 0 0; }
-
-  @media (max-width:1100px) { .grid { grid-template-columns:1fr; } .kpis { grid-template-columns:repeat(3,1fr); } }
-  @media (max-width:700px) { .row2, .ds { grid-template-columns:1fr; } .kpis { grid-template-columns:repeat(2,1fr); } main { padding:16px; } .topbar .tag { display:none; } }
+  .table-scroll { max-height: 360px; overflow: auto; }
+  .table th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+  .table tbody tr { cursor: pointer; }
+  .table tbody tr.selected { background: var(--accent-soft); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .grid-3 { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  @media (max-width: 1080px) { .grid-3 { grid-template-columns: 1fr; } }
+  .placeholder { color: var(--faint); font-size: 14px; padding: 18px; }
+  .hide-sm {} @media (max-width: 640px) { .hide-sm { display: none !important; } .ds { grid-template-columns: 1fr; } }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
 </style>
 </head>
 <body>
-<div class="topbar">
-  <h1>🚐 Cape Town Taxi Route Planner</h1>
-  <span class="tag">Dashboard</span>
-  <span class="spacer"></span>
-  <span class="live"><span class="dot" aria-hidden="true"></span><span id="live-text">Connected</span></span>
-  <a href="https://github.com/ZMMaliwa/taxi-routes">Source</a>
-</div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" style="background:linear-gradient(135deg,#f5b400,#f08c00);color:#1c1400"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17V9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8M5 12h14"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/></svg></span>
+      <span>Taxi Planner<small>Cape Town minibus taxis</small></span>
+    </a>
+    <div class="topbar-actions">
+      <span class="chip hide-sm" id="live" style="margin-right:6px"><span class="live-dot"></span> <span id="live-text">Connecting…</span></span>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/ZMMaliwa/taxi-routes" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65S8.93 17.38 9 18v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg><span class="hide-sm">Source</span></a>
+      <button class="btn btn-ghost btn-icon" id="theme" aria-label="Toggle dark mode"></button>
+    </div>
+  </div>
+</header>
 
-<main>
-  <section class="kpis" aria-label="Network summary">
-    <div class="kpi"><div class="label">Stops</div><div class="value" id="k-stops">–</div><div class="sub">taxi ranks</div></div>
-    <div class="kpi"><div class="label">Routes</div><div class="value" id="k-routes">–</div><div class="sub">minibus-taxi routes</div></div>
-    <div class="kpi"><div class="label">Connections</div><div class="value" id="k-edges">–</div><div class="sub">graph edges</div></div>
-    <div class="kpi"><div class="label">Trips planned</div><div class="value" id="k-trips">–</div><div class="sub">since the server started</div></div>
-    <div class="kpi"><div class="label">Cache hit rate</div><div class="value" id="k-hit">–</div><div class="sub" id="k-hit-sub">LRU cache</div></div>
+<main class="container page" style="padding-top:28px">
+  <h1 style="font-size:clamp(26px,3.6vw,36px);font-weight:700;letter-spacing:-.03em;margin-bottom:6px">Where are you going?</h1>
+  <p class="muted" style="margin-bottom:18px">Compare the fastest, cheapest and fewest-taxis ways across Cape Town.</p>
+
+  <section class="card search" aria-label="Plan a trip">
+    <div class="search-row">
+      <div class="combo">
+        <label class="label" for="from" style="margin-bottom:6px">From</label>
+        <span class="pin" aria-hidden="true"></span>
+        <input id="from" class="input" autocomplete="off" placeholder="Stop or area, e.g. Bellville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list" />
+        <ul class="suggest" id="from-list" role="listbox"></ul>
+      </div>
+      <button class="btn btn-secondary btn-icon swap-btn" id="swap" title="Swap from and to" aria-label="Swap from and to" style="--h:42px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg></button>
+      <div class="combo to-combo">
+        <label class="label" for="to" style="margin-bottom:6px">To</label>
+        <span class="pin to" aria-hidden="true"></span>
+        <input id="to" class="input" autocomplete="off" placeholder="Stop or area, e.g. Mowbray" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list" />
+        <ul class="suggest" id="to-list" role="listbox"></ul>
+      </div>
+      <button class="btn btn-primary btn-lg plan-btn" id="plan">Find routes</button>
+    </div>
+    <div class="quick"><span class="small faint">Popular:</span>
+      <button data-from="bellville" data-to="mowbray">Bellville → Mowbray</button>
+      <button data-from="khayelitsha" data-to="cbd">Khayelitsha → CBD</button>
+      <button data-from="mitchellsplain" data-to="claremont">Mitchells Plain → Claremont</button>
+      <button data-from="tableview" data-to="wynberg">Table View → Wynberg</button>
+    </div>
+    <div class="notice error" id="error" role="alert" hidden></div>
   </section>
 
-  <div class="grid">
-    <div class="col">
-      <section class="card" aria-labelledby="plan-h">
-        <h2 id="plan-h">Plan a trip</h2>
-        <label>From
-          <input id="from" autocomplete="off" placeholder="Start typing a stop or area" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list" />
-          <ul class="suggest" id="from-list" role="listbox"></ul>
-        </label>
-        <label>To
-          <input id="to" autocomplete="off" placeholder="Start typing a stop or area" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-list" />
-          <ul class="suggest" id="to-list" role="listbox"></ul>
-        </label>
-        <div class="actions">
-          <button class="primary" id="plan">Plan trip</button>
-          <button class="secondary" id="swap" title="Swap from and to" aria-label="Swap from and to">⇅</button>
-        </div>
-        <p class="error" id="error" hidden></p>
-      </section>
+  <section class="stats" aria-label="Network summary" style="margin:20px 0">
+    <div class="stat"><div class="stat-label">Stops</div><div class="stat-value" id="k-stops">–</div><div class="stat-sub">taxi ranks</div></div>
+    <div class="stat"><div class="stat-label">Routes</div><div class="stat-value" id="k-routes">–</div><div class="stat-sub">minibus-taxi routes</div></div>
+    <div class="stat"><div class="stat-label">Connections</div><div class="stat-value" id="k-edges">–</div><div class="stat-sub">graph edges</div></div>
+    <div class="stat"><div class="stat-label">Trips planned</div><div class="stat-value" id="k-trips">–</div><div class="stat-sub">since the server started</div></div>
+    <div class="stat"><div class="stat-label">Cache hit rate</div><div class="stat-value" id="k-hit">–</div><div class="stat-sub" id="k-hit-sub">LRU cache</div></div>
+  </section>
 
+  <div class="dash">
+    <div class="stack-lg">
       <section class="card" aria-labelledby="cmp-h">
-        <h2 id="cmp-h">Compare options <span class="hint">click one to view it</span></h2>
-        <div class="options" id="options"><p class="placeholder">Plan a trip to compare the fastest, cheapest and fewest-taxis options.</p></div>
+        <div class="card-head"><h2 class="card-title" id="cmp-h">Your options</h2><span class="small faint">tap to view</span></div>
+        <div class="options" id="options"><p class="placeholder" style="padding:4px">Choose where you&rsquo;re going to compare options.</p></div>
       </section>
-
-      <section class="card" aria-labelledby="recent-h">
-        <h2 id="recent-h">Recent searches <span class="hint">from the LRU cache</span></h2>
-        <ul class="recent" id="recent"><li class="placeholder">No searches yet.</li></ul>
+      <section class="card" aria-labelledby="trip-h" aria-live="polite">
+        <div class="card-head"><h2 class="card-title" id="trip-h">Step by step</h2></div>
+        <div class="card-pad" id="trip"><p class="placeholder" style="padding:0">Your step-by-step trip will appear here.</p></div>
       </section>
     </div>
 
-    <div class="col">
+    <div class="stack-lg">
       <section class="card" aria-labelledby="map-h">
-        <h2 id="map-h">Network map <span class="hint" id="map-hint"></span></h2>
-        <svg id="map" viewBox="0 0 760 520" role="img" aria-label="Map of the taxi network and the planned trip"></svg>
+        <div class="card-head"><h2 class="card-title" id="map-h">Network map</h2><span class="small faint" id="map-hint"></span></div>
+        <div class="map-wrap"><svg id="map" viewBox="0 0 760 520" role="img" aria-label="Map of the taxi network and the planned trip"></svg></div>
         <div class="legend" id="legend"></div>
       </section>
 
-      <div class="row2">
-        <section class="card" aria-labelledby="trip-h" aria-live="polite">
-          <h2 id="trip-h">Trip details</h2>
-          <div id="trip"><p class="placeholder">Your step-by-step trip will appear here.</p></div>
+      <div class="grid-3">
+        <section class="card" aria-labelledby="routes-h">
+          <div class="card-head"><h2 class="card-title" id="routes-h">All routes</h2><span class="small faint hide-sm">tap to highlight</span></div>
+          <div class="table-scroll">
+            <table class="table">
+              <thead><tr><th>Route</th><th class="num">Stops</th><th class="num">Fare</th><th class="num">Time</th></tr></thead>
+              <tbody id="routes"></tbody>
+            </table>
+          </div>
         </section>
-
-        <section class="card" aria-labelledby="ds-h">
-          <h2 id="ds-h">Data structures at work</h2>
-          <div class="ds" id="ds"></div>
-          <p class="note">Every structure is hand-written in Java with no third-party libraries.</p>
-        </section>
-      </div>
-
-      <section class="card" aria-labelledby="routes-h">
-        <h2 id="routes-h">Routes <span class="hint">click a route to highlight it on the map</span></h2>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>Route</th><th class="num">Stops</th><th class="num">Fare</th><th class="num">End to end</th></tr></thead>
-            <tbody id="routes"></tbody>
-          </table>
+        <div class="stack-lg">
+          <section class="card" aria-labelledby="ds-h">
+            <div class="card-head"><h2 class="card-title" id="ds-h">Under the hood</h2><span class="small faint">hand-written Java</span></div>
+            <div class="ds" id="ds"></div>
+          </section>
+          <section class="card" aria-labelledby="recent-h">
+            <div class="card-head"><h2 class="card-title" id="recent-h">Recent searches</h2><span class="small faint">LRU cache</span></div>
+            <ul class="recent" id="recent"><li class="placeholder">No searches yet.</li></ul>
+          </section>
         </div>
-        <p class="note">Sample network for demonstration: stops are real places, but times and fares are illustrative, not official. An average 8-minute wait is added each time you board a taxi.</p>
-      </section>
+      </div>
     </div>
   </div>
+  <p class="small faint" style="margin-top:20px">Sample network for demonstration: the stops are real places, but times and fares are illustrative, not official. An average 8-minute wait is added each time you board a taxi.</p>
 </main>
+
+<footer class="footer">
+  <div class="container">
+    <span>Built by Zukisa Maliwa · Java 21, no frameworks: hash table, LRU cache, binary heap, graph and trie written by hand</span>
+    <a href="https://github.com/ZMMaliwa/taxi-routes">Source on GitHub</a>
+  </div>
+</footer>
 
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const short = (name) => name.replace(/ \(.*\)/, "");
-const COLORS = ["#c2410c", "#1d4ed8", "#15803d", "#7c3aed", "#be185d", "#0f766e"];
-// Hand-placed label offsets [dx, dy, anchor] where stops sit close together.
+const COLORS = ["#e8590c", "#3b82f6", "#16a34a", "#8b5cf6", "#db2777", "#0d9488"];
 const LABEL = { cbd: [4, -10, "middle"], woodstock: [6, -7, "start"], saltriver: [8, 12, "start"], rondebosch: [-8, 4, "end"],
   mowbray: [-8, 4, "end"], goodwood: [-8, -6, "end"], athlone: [8, 12, "start"], seapoint: [-8, 4, "end"] };
+const ICONS = {
+  fastest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
+  cheapest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+  fewest_taxis: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17V9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8M5 12h14"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/></svg>',
+};
 const GOALS = [
   { key: "fastest", label: "Fastest" },
   { key: "cheapest", label: "Cheapest" },
   { key: "fewest_taxis", label: "Fewest taxis" },
 ];
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 
 const state = { network: null, byId: {}, from: null, to: null, comparison: null, selectedGoal: "fastest", selectedRoute: null };
+
+function paintTheme() { $("#theme").innerHTML = document.documentElement.dataset.theme === "dark" ? SUN : MOON; }
+$("#theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("theme", next); } catch (e) {}
+  paintTheme();
+});
+paintTheme();
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -218,29 +250,32 @@ async function getJson(url) {
   return body;
 }
 
+function showError(msg) { const e = $("#error"); e.textContent = msg; e.hidden = !msg; }
+
 // ---------- autocomplete (served by the trie) ----------
 function setupAutocomplete(key) {
   const input = $("#" + key), list = $("#" + key + "-list");
   let items = [], active = -1, timer;
-  const close = () => { list.style.display = "none"; input.setAttribute("aria-expanded", "false"); active = -1; };
+  const close = () => { list.style.display = "none"; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); active = -1; };
   const render = () => {
     list.innerHTML = items.map((s, i) =>
-      `<li role="option" id="${key}-opt-${i}" aria-selected="${i === active}" data-i="${i}">${esc(s.name)} <span class="area">${esc(s.area)}</span></li>`).join("");
+      `<li role="option" id="${key}-opt-${i}" aria-selected="${i === active}" data-i="${i}"><span>${esc(s.name)}</span><span class="area">${esc(s.area)}</span></li>`).join("");
     list.style.display = items.length ? "block" : "none";
     input.setAttribute("aria-expanded", String(items.length > 0));
     if (active >= 0) input.setAttribute("aria-activedescendant", `${key}-opt-${active}`);
   };
-  const pick = (s) => { state[key] = s.id; input.value = s.name; close(); if (state.from && state.to) plan(); };
+  const pick = (s) => { state[key] = s.id; input.value = s.name; close(); showError(""); if (state.from && state.to) plan(); else (key === "from" ? $("#to") : $("#from")).focus(); };
   input.addEventListener("input", () => {
     state[key] = null;
     clearTimeout(timer);
-    timer = setTimeout(async () => { items = await getJson("/api/stops?limit=8&q=" + encodeURIComponent(input.value)); active = -1; render(); }, 120);
+    timer = setTimeout(async () => { try { items = await getJson("/api/stops?limit=8&q=" + encodeURIComponent(input.value)); active = -1; render(); } catch (e) {} }, 120);
   });
-  input.addEventListener("focus", () => input.dispatchEvent(new Event("input")));
+  input.addEventListener("focus", () => { input.select(); input.dispatchEvent(new Event("input")); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") { active = Math.min(items.length - 1, active + 1); render(); e.preventDefault(); }
     else if (e.key === "ArrowUp") { active = Math.max(0, active - 1); render(); e.preventDefault(); }
-    else if (e.key === "Enter" && items.length) { pick(items[Math.max(0, active)]); e.preventDefault(); }
+    else if (e.key === "Enter" && items.length && list.style.display === "block") { pick(items[Math.max(0, active)]); e.preventDefault(); }
+    else if (e.key === "Enter") { plan(); }
     else if (e.key === "Escape") close();
   });
   list.addEventListener("mousedown", (e) => { const li = e.target.closest("li"); if (li) pick(items[+li.dataset.i]); });
@@ -255,72 +290,63 @@ function setStops(fromId, toId) {
 
 // ---------- planning ----------
 async function plan() {
-  const err = $("#error");
-  err.hidden = true;
-  if (!state.from || !state.to) { err.textContent = "Choose a stop from the list for both From and To."; err.hidden = false; return; }
-  if (state.from === state.to) { err.textContent = "From and To are the same stop."; err.hidden = false; return; }
-  $("#plan").disabled = true;
+  showError("");
+  if (!state.from || !state.to) { showError("Pick a stop from the suggestions for both From and To."); return; }
+  if (state.from === state.to) { showError("From and To are the same stop."); return; }
+  const btn = $("#plan");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Finding…';
   try {
     state.comparison = await getJson(`/api/compare?from=${state.from}&to=${state.to}`);
     state.selectedRoute = null;
-    renderRoutes();
-    renderOptions();
-    renderTrip();
-    refreshSidebar();
+    renderRoutes(); renderOptions(); renderTrip(); refreshSidebar();
   } catch (e) {
-    err.textContent = e.message; err.hidden = false;
+    showError(e.message);
   } finally {
-    $("#plan").disabled = false;
+    btn.disabled = false; btn.textContent = "Find routes";
   }
 }
 
-function selectedTrip() {
-  return state.comparison ? state.comparison.options[state.selectedGoal] : null;
-}
+function selectedTrip() { return state.comparison ? state.comparison.options[state.selectedGoal] : null; }
 
 function renderOptions() {
   const opts = state.comparison.options;
-  if (!opts.fastest.found) { $("#options").innerHTML = `<p class="error">These stops aren't connected.</p>`; return; }
+  if (!opts.fastest.found) { $("#options").innerHTML = `<p class="placeholder" style="padding:4px">These stops aren&rsquo;t connected by any route.</p>`; return; }
   const same = (a, b) => a.totalMinutes === b.totalMinutes && a.totalFare === b.totalFare && a.taxis === b.taxis;
   $("#options").innerHTML = GOALS.map(({ key, label }, i) => {
     const t = opts[key];
     const dup = GOALS.slice(0, i).find((g) => same(opts[g.key], t));
-    const badge = dup ? `<span class="badge same">Same as ${dup.label.toLowerCase()}</span>` : `<span class="badge">Best for ${label.toLowerCase()}</span>`;
+    const badge = dup ? `<span class="chip" style="font-size:11.5px">Same as ${dup.label.toLowerCase()}</span>` : `<span class="chip good" style="font-size:11.5px">${{ fastest: "Quickest", cheapest: "Lowest fare", fewest_taxis: "Fewest changes" }[key]}</span>`;
     return `<button class="option" data-goal="${key}" aria-pressed="${state.selectedGoal === key}">
-        <span class="name">${label}</span>${badge}
+        <span class="ico">${ICONS[key]}</span><span class="name">${label}</span>${badge}
         <span class="figures"><span><b>${t.totalMinutes}</b> min</span><span><b>R${t.totalFare}</b></span><span><b>${t.taxis}</b> taxi${t.taxis > 1 ? "s" : ""}</span></span>
       </button>`;
   }).join("");
   document.querySelectorAll(".option").forEach((b) => b.addEventListener("click", () => {
-    state.selectedGoal = b.dataset.goal;
-    state.selectedRoute = null;
-    renderRoutes();
-    renderOptions();
-    renderTrip();
-    refreshSidebar();
+    state.selectedGoal = b.dataset.goal; state.selectedRoute = null;
+    renderRoutes(); renderOptions(); renderTrip(); refreshSidebar();
   }));
 }
 
 function renderTrip() {
   const t = selectedTrip();
-  if (!t || !t.found) { $("#trip").innerHTML = `<p class="placeholder">Your step-by-step trip will appear here.</p>`; drawMap(); return; }
+  if (!t || !t.found) { $("#trip").innerHTML = `<p class="placeholder" style="padding:0">Your step-by-step trip will appear here.</p>`; drawMap(); return; }
   const steps = [];
   t.rides.forEach((r, i) => {
     const c = COLORS[i % COLORS.length];
     steps.push(`<li style="--c:${c}"><span class="wait">Wait about 8 min at ${esc(short(r.stops[0].name))}</span></li>`);
     const via = r.stops.slice(1, -1).map((s) => short(s.name)).join(", ");
     steps.push(`<li class="ride" style="--c:${c}"><b>${esc(r.routeName)}</b>
-      <span class="small">R${r.fare} · ${r.minutes} min · get off at ${esc(short(r.stops[r.stops.length - 1].name))}</span>
+      <span class="small muted">R${r.fare} · ${r.minutes} min · get off at <strong style="color:var(--text)">${esc(short(r.stops[r.stops.length - 1].name))}</strong></span>
       ${via ? `<div class="via">via ${esc(via)}</div>` : ""}</li>`);
   });
-  steps.push(`<li><b>Arrive at ${esc(short(t.to.name))}</b></li>`);
+  steps.push(`<li class="end"><b>Arrive at ${esc(short(t.to.name))}</b></li>`);
   $("#trip").innerHTML = `
-    <div class="totals">
+    <div class="totals" style="margin-bottom:18px">
       <div class="total"><b>${t.totalMinutes}</b><span>minutes</span></div>
-      <div class="total"><b>R${t.totalFare}</b><span>fare</span></div>
+      <div class="total"><b>R${t.totalFare}</b><span>total fare</span></div>
       <div class="total"><b>${t.taxis}</b><span>taxi${t.taxis > 1 ? "s" : ""}</span></div>
     </div>
-    <ol class="steps">${steps.join("")}</ol>`;
+    <ol class="timeline">${steps.join("")}</ol>`;
   drawMap();
 }
 
@@ -338,18 +364,17 @@ function drawMap() {
   const { network, byId } = state, xy = projector(network.stops);
   const trip = selectedTrip(), hot = new Set(), layers = [];
   let legend = "", hint = `all ${network.routes.length} routes`;
-
   network.routes.forEach((r) => {
     const sel = state.selectedRoute === r.id;
-    layers.push(`<polyline points="${r.stops.map((id) => xy(byId[id]).join(",")).join(" ")}" fill="none" stroke="${sel ? "#1b1c1e" : "#d3cec5"}" stroke-width="${sel ? 4 : 2}"><title>${esc(r.name)} · R${r.fare}</title></polyline>`);
-    if (sel) { r.stops.forEach((id) => hot.add(id)); hint = r.name; legend = `<span><i style="background:#1b1c1e"></i>${esc(r.name)} · R${r.fare} · ${r.minutes} min</span>`; }
+    layers.push(`<polyline class="line${sel ? " sel" : ""}" points="${r.stops.map((id) => xy(byId[id]).join(",")).join(" ")}"><title>${esc(r.name)} · R${r.fare}</title></polyline>`);
+    if (sel) { r.stops.forEach((id) => hot.add(id)); hint = r.name; legend = `<span><i style="background:var(--map-ink)"></i>${esc(r.name)} · R${r.fare} · ${r.minutes} min</span>`; }
   });
   const showTrip = trip && trip.found && !state.selectedRoute;
   if (showTrip) {
     trip.rides.forEach((r, i) => {
       const c = COLORS[i % COLORS.length];
       r.stops.forEach((s) => hot.add(s.id));
-      layers.push(`<polyline points="${r.stops.map((s) => xy(byId[s.id]).join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>`);
+      layers.push(`<polyline class="ride" stroke="${c}" points="${r.stops.map((s) => xy(byId[s.id]).join(",")).join(" ")}"/>`);
       legend += `<span><i style="background:${c}"></i>${esc(r.routeName)}</span>`;
     });
     hint = `${short(trip.from.name)} → ${short(trip.to.name)}`;
@@ -358,8 +383,8 @@ function drawMap() {
   network.stops.forEach((s) => {
     const [x, y] = xy(s), on = hot.has(s.id), end = ends.includes(s.id);
     const [dx, dy, anchor] = LABEL[s.id] || [8, 4, "start"];
-    layers.push(`<g><circle cx="${x}" cy="${y}" r="${end ? 8 : on ? 5.5 : 4}" fill="${end ? "#c2410c" : on ? "#1b1c1e" : "#fff"}" stroke="#1b1c1e" stroke-width="1.5"><title>${esc(s.name)}</title></circle>
-      <text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}" font-size="11" fill="${on ? "#1b1c1e" : "#8a8e95"}" font-weight="${on ? 650 : 400}">${esc(short(s.name))}</text></g>`);
+    layers.push(`<g><circle class="stop${end ? " end" : on ? " on" : ""}" cx="${x}" cy="${y}" r="${end ? 8 : on ? 5.5 : 4}"><title>${esc(s.name)}</title></circle>
+      <text class="${on ? "on" : ""}" x="${x + dx}" y="${y + dy}" text-anchor="${anchor}">${esc(short(s.name))}</text></g>`);
   });
   $("#map").innerHTML = layers.join("");
   $("#legend").innerHTML = legend;
@@ -370,7 +395,7 @@ function drawMap() {
 function renderRoutes() {
   $("#routes").innerHTML = state.network.routes.map((r) =>
     `<tr data-id="${r.id}" class="${state.selectedRoute === r.id ? "selected" : ""}" tabindex="0" aria-selected="${state.selectedRoute === r.id}">
-       <td>${esc(r.name)}</td><td class="num">${r.stops.length}</td><td class="num">R${r.fare}</td><td class="num">${r.minutes} min</td></tr>`).join("");
+       <td style="font-weight:550">${esc(r.name)}</td><td class="num">${r.stops.length}</td><td class="num">R${r.fare}</td><td class="num">${r.minutes} min</td></tr>`).join("");
   document.querySelectorAll("#routes tr").forEach((tr) => {
     const toggle = () => { state.selectedRoute = state.selectedRoute === tr.dataset.id ? null : tr.dataset.id; renderRoutes(); drawMap(); };
     tr.addEventListener("click", toggle);
@@ -387,20 +412,22 @@ async function refreshSidebar() {
   $("#k-hit").textContent = s.cache.hits + s.cache.misses ? Math.round(s.cache.hitRate * 100) + "%" : "–";
   $("#k-hit-sub").textContent = `${s.cache.hits} hits · ${s.cache.misses} misses`;
   $("#ds").innerHTML = [
-    [`${s.stops} · ${s.edges}`, "stops · edges", "Graph", "adjacency lists"],
-    [s.trieKeys, "indexed keys", "Trie", "powers autocomplete"],
-    [`${s.cache.size} / ${s.cache.capacity}`, "cached trips", "LRU cache", "hash table + linked list"],
-    [selectedTrip()?.statesExplored ?? "–", "states explored", "Min-heap", "drives Dijkstra"],
-  ].map(([v, unit, name, how]) => `<div><code>${name}</code><b>${v}</b><span>${unit} · ${how}</span></div>`).join("");
+    ["Graph", `${s.stops} · ${s.edges}`, "stops · edges, adjacency lists"],
+    ["Trie", s.trieKeys, "keys indexed for autocomplete"],
+    ["LRU cache", `${s.cache.size} / ${s.cache.capacity}`, "trips cached (hash table + linked list)"],
+    ["Min-heap", selectedTrip()?.statesExplored ?? "–", "states explored by Dijkstra"],
+  ].map(([name, v, how]) => `<div><code>${name}</code><b>${v}</b><span>${how}</span></div>`).join("");
+  const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
   $("#recent").innerHTML = recent.length
-    ? recent.map((r) => `<li><button data-from="${r.from.id}" data-to="${r.to.id}">${esc(short(r.from.name))} → ${esc(short(r.to.name))}</button></li>`).join("")
+    ? recent.map((r) => `<li><button data-from="${r.from.id}" data-to="${r.to.id}">${arrow}${esc(short(r.from.name))} → ${esc(short(r.to.name))}</button></li>`).join("")
     : `<li class="placeholder">No searches yet.</li>`;
-  document.querySelectorAll("#recent button").forEach((b) => b.addEventListener("click", () => { setStops(b.dataset.from, b.dataset.to); plan(); }));
+  document.querySelectorAll("#recent button").forEach((b) => b.addEventListener("click", () => { setStops(b.dataset.from, b.dataset.to); plan(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
 }
 
 // ---------- start ----------
 $("#plan").addEventListener("click", plan);
 $("#swap").addEventListener("click", () => { setStops(state.to, state.from); if (state.from && state.to) plan(); });
+document.querySelectorAll(".quick button").forEach((b) => b.addEventListener("click", () => { setStops(b.dataset.from, b.dataset.to); plan(); }));
 
 (async () => {
   try {
@@ -408,15 +435,16 @@ $("#swap").addEventListener("click", () => { setStops(state.to, state.from); if 
     setupAutocomplete("to");
     state.network = await getJson("/api/network");
     state.byId = Object.fromEntries(state.network.stops.map((s) => [s.id, s]));
+    $("#live-text").textContent = "Live";
     renderRoutes();
     drawMap();
     await refreshSidebar();
-    // Start with an example where the three options differ.
     setStops("bellville", "mowbray");
     plan();
   } catch (e) {
-    $("#live-text").textContent = "Server unavailable";
-    document.querySelector(".dot").style.background = "#ef4444";
+    $("#live-text").textContent = "Server waking up…";
+    $("#live").className = "chip warn hide-sm";
+    showError("The server is starting up (free hosting sleeps when idle). Refresh in about 30 seconds.");
   }
 })();
 </script>

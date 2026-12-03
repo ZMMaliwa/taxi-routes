@@ -90,15 +90,21 @@ public final class Server {
         }
     }
 
+    /** The only files served from /static: an explicit allowlist, so no path can escape it. */
+    private static final Map<String, String[]> STATIC_FILES = Map.of(
+            "/", new String[] {"/static/index.html", "text/html; charset=utf-8"},
+            "/index.html", new String[] {"/static/index.html", "text/html; charset=utf-8"},
+            "/premium.css", new String[] {"/static/premium.css", "text/css; charset=utf-8"});
+
     private void staticPage(HttpExchange ex) throws IOException {
-        String path = ex.getRequestURI().getPath();
-        if (!path.equals("/") && !path.equals("/index.html")) {
+        String[] file = STATIC_FILES.get(ex.getRequestURI().getPath());
+        if (file == null) {
             send(ex, 404, "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
             return;
         }
-        try (InputStream in = Server.class.getResourceAsStream("/static/index.html")) {
-            if (in == null) throw new IOException("index.html missing");
-            send(ex, 200, "text/html; charset=utf-8", in.readAllBytes());
+        try (InputStream in = Server.class.getResourceAsStream(file[0])) {
+            if (in == null) throw new IOException(file[0] + " missing");
+            send(ex, 200, file[1], in.readAllBytes());
         }
     }
 
